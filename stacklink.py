@@ -7,6 +7,18 @@ import gi, os, subprocess, pathlib, fcntl
 gi.require_version("Gtk","3.0")
 from gi.repository import Gtk,GLib,Gdk
 base=pathlib.Path.home()/".local/share/StackLink"
+app=pathlib.Path(__file__).resolve().parent
+updates_enabled=not (app/".git").exists() and os.getenv("STACKLINK_NO_UPDATE")!="1"
+def run_update(*args):
+    try:
+        p=subprocess.run([sys.executable,"-I",str(app/"updater.py"),*args],
+                         capture_output=True,text=True)
+        return p.stdout.strip() if p.returncode==0 else "error"
+    except OSError:return "error"
+def apply_update(start,tray=False):
+    args=["install",str(os.getpid()),"--start" if start else "--stopped"]
+    if tray:args.append("--tray")
+    return run_update(*args)=="restart"
 base.mkdir(parents=True,exist_ok=True)
 if not (base/"devices.json").exists():
     subprocess.run([sys.executable,str(pathlib.Path(__file__).resolve().parent/"setup.py")])
@@ -18,6 +30,8 @@ except BlockingIOError:
     (base/"show").touch()
     sys.exit()
 role=base/"role"
+if updates_enabled and (base/"updates").exists() and apply_update("--start" in sys.argv,"--tray" in sys.argv):
+    sys.exit()
 audit=logging.getLogger("desktop")
 handler=logging.handlers.RotatingFileHandler(base/"desktop.log",maxBytes=131072,backupCount=1)
 handler.setFormatter(logging.Formatter("%(asctime)s  %(message)s"))
@@ -293,7 +307,6 @@ def tick():
 
 import base64,threading,urllib.parse
 AI=linux_support.indicator()
-app=pathlib.Path(__file__).resolve().parent
 audio=Gtk.CheckButton()
 def audio_label(*args):
     audio.set_label("Receive audio from all Clients" if master.get_active() else "Send this PC's audio to the Host")
@@ -307,6 +320,59 @@ audio_label()
 audio.set_active(not (base/"audio-off").exists())
 box.add(audio)
 sound=line("0 clients connected" if master.get_active() else "Audio idle")
+update_row=Gtk.Box(spacing=10,homogeneous=True)
+box.add(update_row)
+update_button=Gtk.Button(label="Check for updates")
+version_file=app/"VERSION"
+installed=version_file.read_text().strip() if version_file.exists() else "development"
+update_label=Gtk.Label(label="StackLink "+installed)
+update_row.add(update_button)
+update_row.add(update_label)
+pending_version=None
+def update_result(result):
+    global pending_version
+    update_button.set_sensitive(True)
+    update_button.set_label("Check for updates")
+    if result.startswith("ready "):
+        pending_version=result.split()[1]
+        update_button.set_label("Update now • "+pending_version)
+        update_label.set_text("Installs at next launch")
+    elif result=="current":update_label.set_text("Up to date • "+installed)
+    elif result=="failed":update_label.set_text("Update failed. Retry manually.")
+    else:update_label.set_text("Check failed. Try again later.")
+    return False
+def check_update(button=None):
+    global pending_version
+    if not updates_enabled or not update_button.get_sensitive():return False
+    if pending_version:
+        if button is None:return False
+        if editor is not None:
+            update_label.set_text("Close the editor first")
+            return False
+        dialog=Gtk.MessageDialog(transient_for=win,modal=True,message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.YES_NO,text="Restart StackLink to install "+pending_version+"?")
+        dialog.format_secondary_text("Finish file transfers first. Sharing will pause briefly.")
+        answer=dialog.run()
+        dialog.destroy()
+        if answer==Gtk.ResponseType.YES:
+            if apply_update(proc is not None):win.destroy()
+            else:
+                pending_version=None
+                update_result("failed")
+        return False
+    update_button.set_sensitive(False)
+    update_button.set_label("Checking GitHub…")
+    def background():
+        result=run_update("check","--manual" if button else "--auto")
+        GLib.idle_add(update_result,result)
+    threading.Thread(target=background,daemon=True).start()
+    return False
+update_button.connect("clicked",check_update)
+update_button.set_sensitive(updates_enabled)
+if updates_enabled:
+    GLib.timeout_add_seconds(6,check_update)
+    GLib.timeout_add_seconds(21600,lambda:check_update() or True)
+else:update_label.set_text("Source checkout • manual updates")
 box=pages[1]
 line("Send files","tag")
 drop=Gtk.Button(label="Drop files or folders here to choose a PC")

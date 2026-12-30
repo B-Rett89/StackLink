@@ -261,12 +261,20 @@ class StackLink : Form {
    Microsoft.Win32.SystemEvents.PowerModeChanged-=PowerChanged;
    exiting=true;tray.Visible=false;tray.Dispose();Stop();CloseBridge();
   };
-  audio=new CheckBox{Text="Audio",Checked=!File.Exists(Path.Combine(home,"audio-off")),Left=26,Top=339,Width=460,Height=29};
+  audio=new CheckBox{Text="Audio",Checked=!File.Exists(Path.Combine(home,"audio-off")),Left=26,Top=339,Width=270,Height=29};
   PaintRole();
   masterButton.CheckedChanged+=SelectRole;
   slaveButton.CheckedChanged+=SelectRole;
   audio.CheckedChanged+=delegate{if(!running){string path=Path.Combine(home,"audio-off");if(audio.Checked)File.Delete(path);else File.WriteAllText(path,"");} Send(audio.Checked?"on":"off");}; Host.Controls.Add(audio);
   sound=Line(master?"0 clients connected":"Waiting for audio",372,10,ink);
+  sound.Width=270;sound.AutoEllipsis=true;
+  updateButton=ActionButton("Check for updates",302,panel,mint,delegate{CheckUpdates(true);});
+  updateButton.SetBounds(302,333,214,36);
+  updateButton.Font=new Font("Segoe UI",10);
+  updateNote=Line("",373,9,ink);
+  updateNote.SetBounds(297,373,224,22);
+  updateNote.TextAlign=ContentAlignment.MiddleCenter;
+  updateNote.Text="StackLink "+InstalledVersion();
   Host=pages[1];
   Line("Send files",24,11,mint,true);
   target=Line("Drop files or folders here to choose a PC",60,11,mint,true);
@@ -299,6 +307,53 @@ class StackLink : Form {
   Host=pages[0];
 
   Shown+=delegate{if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tray")>=0)Hide();};
+ }
+ Button updateButton;
+ Label updateNote;
+ bool checkingUpdate;
+ string pendingVersion;
+ static string InstalledVersion(){
+  try{return File.ReadAllText(Path.Combine(Application.StartupPath,"VERSION")).Trim();}
+  catch(IOException){return "unknown";}
+ }
+ static string RunUpdate(string args){
+  try{
+   var path=Application.StartupPath;
+   var info=new ProcessStartInfo(Path.Combine(path,@"runtime\python.exe"),"-I -X utf8 \""+Path.Combine(path,"updater.py")+"\" "+args){
+    WorkingDirectory=path,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
+   using(var p=Process.Start(info)){
+    var value=p.StandardOutput.ReadToEnd().Trim();
+    p.WaitForExit();return p.ExitCode==0?value:"error";
+   }
+  }catch(Exception){return "error";}
+ }
+ static bool ApplyUpdate(bool start,bool hidden){
+  return RunUpdate("install "+Process.GetCurrentProcess().Id+(start?" --start":" --stopped")+(hidden?" --tray":""))=="restart";
+ }
+ void CheckUpdates(bool manual){
+  if(checkingUpdate||exiting||changing||locked)return;
+  if(pendingVersion!=null){
+   if(!manual)return;
+   if(openEditor!=null){MessageBox.Show(this,"Close pairing or the layout editor first.","StackLink");return;}
+   if(MessageBox.Show(this,"Restart StackLink to install "+pendingVersion+"? Finish file transfers first. Sharing will pause briefly.","StackLink update",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+   Enabled=false;updateNote.Text="Preparing restart…";Refresh();
+   if(ApplyUpdate(running,false)){exiting=true;Close();return;}
+   Enabled=true;pendingVersion=null;updateButton.Text="Check for updates";updateNote.Text="Install failed. Check again.";return;
+  }
+  checkingUpdate=true;updateButton.Enabled=false;updateButton.Text="Checking GitHub…";
+  ThreadPool.QueueUserWorkItem(delegate{
+   string result=RunUpdate(manual?"check --manual":"check");
+   try{
+    BeginInvoke((MethodInvoker)delegate{
+     if(exiting)return;
+     checkingUpdate=false;updateButton.Enabled=true;updateButton.Text="Check for updates";
+     if(result.StartsWith("ready ")){
+      pendingVersion=result.Substring(6);updateButton.Text="Update now • "+pendingVersion;
+      updateNote.Text="Installs at next launch";
+     }else updateNote.Text=result=="current"?"Up to date • "+InstalledVersion():result=="failed"?"Update failed. Retry manually.":"Check failed. Try again later.";
+    });
+   }catch(InvalidOperationException){}
+  });
  }
  void Edit(bool layout){
   if(serviceMode||openEditor!=null)return;
@@ -413,6 +468,9 @@ class StackLink : Form {
   Microsoft.Win32.SystemEvents.PowerModeChanged+=PowerChanged;
   var timer=new System.Windows.Forms.Timer{Interval=1000};timer.Tick+=delegate{UpdateStatus();};timer.Start();
   if(start)StartEngine();
+  var updates=new System.Windows.Forms.Timer{Interval=6000};
+  updates.Tick+=delegate{updates.Interval=21600000;CheckUpdates(false);};
+  updates.Start();
  }
  void Stop(){
   clipboardAt=DateTime.MaxValue;running=false;clipboardReady=false;awaitingSync=false;recoverAt=DateTime.MaxValue;missingInput=serviceRetries=0;
@@ -520,7 +578,11 @@ class StackLink : Form {
   }
   bool ok;using(var guard=new Mutex(true,@"Local\StackLinkPair",out ok)){
    if(!ok){try{EventWaitHandle.OpenExisting(@"Local\StackLinkOpen").Set();}catch(WaitHandleCannotBeOpenedException){}return;}
-   Application.EnableVisualStyles();Directory.CreateDirectory(home);if(!File.Exists(Path.Combine(home,"devices.json"))){Setup().WaitForExit();if(!File.Exists(Path.Combine(home,"devices.json")))return;}Application.Run(new StackLink(Array.IndexOf(args,"--stopped")<0));
+   Application.EnableVisualStyles();Directory.CreateDirectory(home);
+   bool start=Array.IndexOf(args,"--stopped")<0;
+   if(File.Exists(Path.Combine(home,"devices.json"))&&Directory.Exists(Path.Combine(home,"updates"))&&ApplyUpdate(start,Array.IndexOf(args,"--tray")>=0))return;
+   if(!File.Exists(Path.Combine(home,"devices.json"))){Setup().WaitForExit();if(!File.Exists(Path.Combine(home,"devices.json")))return;}
+   Application.Run(new StackLink(start));
   }
  }
 }

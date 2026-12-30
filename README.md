@@ -125,6 +125,11 @@ Use the half-row buttons to center **Media-PC** beside the stack. Moving left fr
 
 </details>
 
+## Updates
+
+StackLink 1.0.0 and later check GitHub after launch and every six hours. A newer signed version downloads in the background and installs the next time you start StackLink. To install it sooner, finish file transfers and click **Main → Update now**. Sharing pauses while the app restarts.
+
+
 ## Need help?
 
 - [PCs can’t find each other? Try pairing with a USB drive](docs/guide.md#connect-your-computers)

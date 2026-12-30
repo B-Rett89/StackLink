@@ -93,3 +93,11 @@ Only enable this on trusted PCs. Paired computers can interact with the Windows 
 The portable files contain no account passwords or paired private keys. Settings stay in %LOCALAPPDATA%/StackLink on Windows or ~/.local/share/StackLink on Linux. If moving the app update existing shortcuts. Remove a peer in the editor on both machines and Re-sync to unpair. New certificates last 730 days. On expiry, stop the app and back up the profile privately before generating a new pairing and exchanging fresh pairing files.
 
 The input engine is [Deskflow 1.27.0](https://github.com/deskflow/deskflow/releases/tag/v1.27.0). See engine/LICENSE, engine/LICENSE_EXCEPTION and [upstream source](https://github.com/deskflow/deskflow/tree/v1.27.0). The Windows runtime includes Python and dependencies with licenses in the runtime directory. Build StackLink.cs and SignIn.cs together with the .NET Framework C# compiler using /target:winexe /codepage:65001 /r:System.ServiceProcess.dll /r:System.Web.Extensions.dll /win32icon:StackLink.ico.
+
+## Automatic updates
+
+Use the full download once to upgrade from an older version. Beginning with 1.0.0, StackLink checks the signed release information on GitHub at startup and every six hours. Select **Check for updates** on Main for an immediate check. A new release downloads to your local StackLink profile. No computer names, pairing files or telemetry are included in the request.
+
+**Update now** asks you to confirm a restart. Finish transfers and save any layout edits first. Otherwise the update runs on the next launch. To restart an app hidden in the tray, right-click its icon, choose Exit and open it again. Keep the app folder writable and the full archive contents together. The separate Windows sign-in service, operating system dependencies and your pairing profiles are not upgraded by the desktop updater.
+
+StackLink checks the signature and archive hash again at installation. If the download is unavailable, keep using the current version and try later. If installation fails, StackLink attempts to restore the previous files. After a failed install, check manually to retry or extract the latest complete download to a fresh folder. The source checkout on Linux does not update itself.

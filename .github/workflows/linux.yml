@@ -21,3 +21,5 @@ jobs:
           mkdir -p "$RUNNER_TEMP/stacklink-test"
           tar -xzf downloads/StackLink-Linux.tar.gz -C "$RUNNER_TEMP/stacklink-test"
           xvfb-run -a /usr/bin/python3 tests/linux_smoke.py "$RUNNER_TEMP/stacklink-test/StackLink"
+      - name: Verify update signature, archive and rollback
+        run: /usr/bin/python3 tests/updates.py -v

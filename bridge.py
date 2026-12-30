@@ -21,6 +21,8 @@ visible=threading.Event()
 fast_until=0
 clients_viewing={}
 known_versions=set()
+version_file=Path(__file__).with_name("VERSION")
+build_version=version_file.read_text().strip() if version_file.is_file() else "dev"
 modern=threading.Event()
 worker_lock=threading.Lock()
 workers=set()
@@ -612,7 +614,8 @@ def serve(raw):
                     if sessions.get(remote) is not s:presence(remote,s,True)
                     record(remote,msg[3:])
                     if any(field.startswith("client=stable-") for field in msg.split("\t")[2:]) and remote not in known_versions:
-                        log.info("Updated desktop verified %s / %s",remote,"stable-3" if "client=stable-3" in msg.split("\t") else "stable-1")
+                        label=next((item[7:] for item in msg.split("\t") if re.fullmatch(r"client=stable-[0-9.]{1,24}",item)),"unknown")
+                        log.info("Updated desktop verified %s / %s",remote,label)
                         known_versions.add(remote)
                     if "view=1" in msg.split("\t")[2:]:clients_viewing[remote]=time.monotonic()
                     extra=""
@@ -633,7 +636,7 @@ def poll():
         try:
             with connect("stats") as s:
                 while not stop.is_set():
-                    send(s,"pc "+cached+"\t"+hostname+"\tscreen="+size_field()+"\tclient=stable-3\tview="+str(int(visible.is_set()))+"\treceipt="+receipt+"\tgroup")
+                    send(s,"pc "+cached+"\t"+hostname+"\tscreen="+size_field()+"\tclient=stable-"+build_version+"\tview="+str(int(visible.is_set()))+"\treceipt="+receipt+"\tgroup")
                     msg=line(s)
                     show("pulse","connected")
                     fields=msg.split("\t")[2:]
@@ -700,7 +703,7 @@ def listen():
             problem("listen",e)
             stop.wait(3)
 cleanup_stale()
-log.info("Started %s / stable-3 / %d peers","Host" if master else "Client",len(peers))
+log.info("Started %s / %s / %d peers","Host" if master else "Client",build_version,len(peers))
 cached="Checking..."
 show("name",peers[0]["name"])
 call(screen_monitor)

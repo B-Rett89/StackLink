@@ -44,3 +44,12 @@ Before redistributing a build, test pairing with fresh profiles on two real comp
 - The bundled Windows installer SHA-256 is `0ca5668c4731f5477d0b189bdb11196a2ca51281985d9d8c0757bf7f3b782d64`. The launcher checks this value before requesting installation.
 
 The downloads are unsigned. Checksums help detect changed files. They do not authenticate a publisher. Avoid committing local settings, logs, private certificates or downloaded transfers.
+
+## Publishing updates
+
+The public update feed is **downloads/update.json** on main. GitHub tags, commits and draft releases alone do not trigger updates. Version numbers use three decimal parts, for example 1.0.1. Keep the same release-public.pem across versions. Read the feed over HTTPS, then verify the RSA signature and the SHA-256 of the relevant archive. Updating the manifest alone cannot authorize a changed download.
+
+1. Increment VERSION. Build both archives with the same version and top-level StackLink folder. Check the required file sets in updater.py. Include VERSION, updater.py and release-public.pem in both archives. Retain the complete Windows runtime and engine. Keep your working configuration outside the archives.
+2. On the trusted Windows publishing computer, run the bundled Python interpreter with **-I release.py sign** from the repository root. The signing key is protected by the Windows user account and stays outside the checkout. The command signs the exact archives and regenerates downloads/update.json and downloads/SHA256SUMS.
+3. Run **python tests/updates.py** with the bundled runtime on Windows or with Python and OpenSSL on Linux. Test in a disposable installation. Publish VERSION, sources, both archives, SHA256SUMS and the signed update manifest together in one commit to main. Check the public downloads after GitHub finishes caching the files.
+4. For recovery on another Windows account, use **python -I release.py restore path-to-encrypted-backup** in a trusted checkout containing the original public key. Enter the recovery code at the hidden prompt. Keep backups and recovery codes separate from each other and from the repository. Do not initialize a new key for an existing release channel.
