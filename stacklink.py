@@ -1,6 +1,9 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
+import linux_support
+import sys
+if "--check" in sys.argv:sys.exit(linux_support.dependencies())
 import time, socket, json, psutil, logging, logging.handlers, re
-import gi, os, subprocess, pathlib, sys, fcntl
+import gi, os, subprocess, pathlib, fcntl
 gi.require_version("Gtk","3.0")
 from gi.repository import Gtk,GLib,Gdk
 base=pathlib.Path.home()/".local/share/StackLink"
@@ -137,7 +140,7 @@ pair_button.connect("clicked",lambda _:setup())
 pair_row.add(pair_button)
 pair_row.add(lock_button)
 box.add(pair_row)
-line("Arch input sharing requires a signed-in session.")
+line("Linux input sharing requires a signed-in session.")
 proc=None
 delay=0
 clipboard_ready=False
@@ -163,7 +166,7 @@ def launch_input():
         cfg=base/"input-only.conf"
         cfg.write_text(text)
     with open("session.log","w") as log:
-        proc=psutil.Popen(["/usr/bin/deskflow-core","server" if master.get_active() else "client","--settings",str(cfg)],stdout=log,stderr=subprocess.STDOUT)
+        proc=psutil.Popen([linux_support.deskflow(),"server" if master.get_active() else "client","--settings",str(cfg)],stdout=log,stderr=subprocess.STDOUT)
     delay=6
 def retry_input():
     audit.info("Refreshing input only")
@@ -289,8 +292,7 @@ def tick():
     return True
 
 import base64,threading,urllib.parse
-gi.require_version("AppIndicator3","0.1")
-from gi.repository import AppIndicator3 as AI
+AI=linux_support.indicator()
 app=pathlib.Path(__file__).resolve().parent
 audio=Gtk.CheckButton()
 def audio_label(*args):
@@ -454,29 +456,31 @@ def reveal(*args):
     win.show_all()
     win.deiconify()
     win.present()
-icon=AI.Indicator.new("stacklink",str(icon_path) if icon_path.exists() else "input-mouse",AI.IndicatorCategory.APPLICATION_STATUS)
+icon=AI.Indicator.new("stacklink",str(icon_path) if icon_path.exists() else "input-mouse",AI.IndicatorCategory.APPLICATION_STATUS) if AI else None
 menu=Gtk.Menu()
 for text,fn in [("Open StackLink",reveal),("Re-sync",reset),("Pair PCs",lambda _:setup()),("Exit",lambda _:win.destroy())]:
     item=Gtk.MenuItem(label=text)
     item.connect("activate",fn)
     menu.append(item)
 menu.show_all()
-icon.set_menu(menu)
-icon.set_status(AI.IndicatorStatus.ACTIVE)
+if icon:
+    icon.set_menu(menu)
+    icon.set_status(AI.IndicatorStatus.ACTIVE)
+def tray_connected():
+    return icon is not None and icon.get_property("connected")
 def hide(*args):
-    if icon.get_property("connected"):
+    if tray_connected():
         win.hide()
         return True
-    win.iconify()
-    return True
+    return False
 def state(w,e):
-    if e.new_window_state&Gdk.WindowState.ICONIFIED and icon.get_property("connected"):
+    if e.new_window_state&Gdk.WindowState.ICONIFIED and tray_connected():
         w.hide()
     return False
 win.connect("delete-event",hide)
 win.connect("window-state-event",state)
 def traystart():
-    if icon.get_property("connected"):win.hide()
+    if tray_connected():win.hide()
     return False
 if "--tray" in sys.argv:GLib.timeout_add(2000,traystart)
 

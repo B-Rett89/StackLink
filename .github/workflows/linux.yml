@@ -1,0 +1,23 @@
+name: Linux desktop check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify download integrity
+        run: cd downloads && sha256sum -c SHA256SUMS
+      - name: Install graphical test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 python3-tk python3-psutil openssl xvfb xauth x11-xserver-utils
+      - name: Exercise the shipped GTK desktop without a tray under X11
+        run: |
+          mkdir -p "$RUNNER_TEMP/stacklink-test"
+          tar -xzf downloads/StackLink-Linux.tar.gz -C "$RUNNER_TEMP/stacklink-test"
+          xvfb-run -a /usr/bin/python3 tests/linux_smoke.py "$RUNNER_TEMP/stacklink-test/StackLink"

@@ -231,9 +231,8 @@ def physical_diagonal():
             w,h=sizes.pop()
             mm=math.hypot(w,h)*10
         else:
-            ds=json.loads(subprocess.check_output(["kscreen-doctor","-j"],timeout=3,stderr=subprocess.DEVNULL))["outputs"]
-            d=min((x for x in ds if x["enabled"]),key=lambda x:x.get("priority",1))
-            w,h=d["sizeMM"]["width"],d["sizeMM"]["height"]
+            from linux_support import screen
+            w,h=screen()[2:]
             mm=math.hypot(w,h)
         if w>0 and h>0 and 5<=mm/25.4<=250:return nominal_inches(mm/25.4)
     except Exception:pass
@@ -249,10 +248,8 @@ def detect_screen():
             u.SetProcessDPIAware()
             w,h=u.GetSystemMetrics(0),u.GetSystemMetrics(1)
         else:
-            ds=json.loads(subprocess.check_output(["kscreen-doctor","-j"],timeout=3,stderr=subprocess.DEVNULL))["outputs"]
-            d=min((x for x in ds if x["enabled"]),key=lambda x:x.get("priority",1))
-            mode=next(m["size"] for m in d["modes"] if m["id"]==d["currentModeId"])
-            w,h=mode["width"],mode["height"]
+            from linux_support import screen
+            w,h=screen()[:2]
         if 100<=w<=65536 and 100<=h<=65536:return "%dx%d"%(w,h)
     except Exception:pass
     return "unavailable"

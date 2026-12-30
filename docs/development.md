@@ -15,13 +15,15 @@ Copy-Item setup.py,bridge.py,StackLink.png,StackLink.ico -Destination $dest
 
 The .ico contains ten sizes from 16 to 256 pixels. Run `python icons.py` from the root to regenerate the .ico and PNG assets. The Windows app uses the embedded executable icon for both the form and notification area.
 
-## Arch Linux
+## Linux
 
-Install the dependencies in the [README](../README.md#arch-linux). Keep stacklink.py, setup.py, bridge.py and StackLink.png together. Launch with `python stacklink.py --start`. The GTK interface starts the system Deskflow engine. It uses the KDE display tools and a PulseAudio-compatible server for desktop sound.
+Install the dependencies in the [README](../README.md#linux). Keep linux_support.py, stacklink.py, setup.py, bridge.py and StackLink.png together. Launch with `python3 stacklink.py --start`. The GTK interface starts the system Deskflow engine. It uses KDE, GNOME, XRandR or GTK display detection and a PulseAudio-compatible server for desktop sound.
 
 ## Checks
 
-Run the integration scripts **on Windows**. They create temporary Windows profiles and use loopback sockets. Running those scripts on Linux would use a different profile location. Run from the repository root, one at a time. The exit check exercises silent audio playback. Use the bundled interpreter from the extracted Windows archive.
+On Linux, run `python3 tests/linux_smoke.py .` inside a desktop session or use `xvfb-run -a /usr/bin/python3 tests/linux_smoke.py .`. The Ubuntu job runs against the extracted Linux archive. It uses disposable profiles, generates two identities and opens the pairing editor and GTK dashboard without a tray. It does not start Deskflow or capture live input.
+
+Run the following integration scripts **on Windows**. They create temporary Windows profiles and use loopback sockets. Running those scripts on Linux would use a different profile location. Run from the repository root, one at a time. The exit check exercises silent audio playback. Use the bundled interpreter from the extracted Windows archive.
 
 ```powershell
 $python = Join-Path $dest 'runtime\python.exe'
@@ -37,7 +39,7 @@ Before redistributing a build, test pairing with fresh profiles on two real comp
 
 ## Components
 
-- [Deskflow 1.27.0 release](https://github.com/deskflow/deskflow/releases/tag/v1.27.0) and [corresponding upstream source](https://github.com/deskflow/deskflow/tree/v1.27.0). The Windows package includes the portable engine, its Qt and OpenSSL libraries, the upstream LICENSE and LICENSE_EXCEPTION in the engine folder, plus the installer for the optional Windows service. Arch uses the system package.
+- [Deskflow 1.27.0 release](https://github.com/deskflow/deskflow/releases/tag/v1.27.0) and [corresponding upstream source](https://github.com/deskflow/deskflow/tree/v1.27.0). The Windows package includes the portable engine, its Qt and OpenSSL libraries, the upstream LICENSE and LICENSE_EXCEPTION in the engine folder, plus the installer for the optional Windows service. Linux uses a native installation.
 - The Windows Python 3.12 runtime includes its license and the installed Python packages. The packaged libraries include psutil, cryptography, cffi, pycparser, PyAudioWPatch and sounddevice. See their distribution metadata under runtime/Lib/site-packages. The Python runtime includes a public CA distrust entry used by its SSL module.
 - The bundled Windows installer SHA-256 is `0ca5668c4731f5477d0b189bdb11196a2ca51281985d9d8c0757bf7f3b782d64`. The launcher checks this value before requesting installation.
 

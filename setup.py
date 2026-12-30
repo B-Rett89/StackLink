@@ -38,12 +38,11 @@ def resolution():
         u.SetProcessDPIAware()
         return [u.GetSystemMetrics(0),u.GetSystemMetrics(1)]
     try:
-        displays=json.loads(subprocess.check_output(["kscreen-doctor","-j"]))["outputs"]
-        screen=min((d for d in displays if d["enabled"]),key=lambda d:d.get("priority",1))
-        mode=next(m["size"] for m in screen["modes"] if m["id"]==screen["currentModeId"])
-        return [mode["width"],mode["height"]]
+        from linux_support import screen
+        return list(screen()[:2])
     except Exception:
-        return [root.winfo_screenwidth(),root.winfo_screenheight()]
+        if "root" in globals():return [root.winfo_screenwidth(),root.winfo_screenheight()]
+        raise RuntimeError("Run pairing in your Linux desktop session.")
 def fingerprint(d):return hashlib.sha256(ssl.PEM_cert_to_DER_cert(d["cert"])).hexdigest()
 def check(d):
     if not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,30}",d["name"]):raise ValueError("Use a short unique PC name starting with a letter, with no spaces.")
@@ -51,7 +50,7 @@ def check(d):
     if "inches" in d and (type(d["inches"]) not in (float,int) or not 1<=d["inches"]<=1000):raise ValueError("Invalid screen diagonal")
     if type(d.get("autoInches",False))!=bool:raise ValueError("Invalid diagonal setting")
     if type(d.get("fixedSize",False))!=bool:raise ValueError("Invalid display setting")
-    if d["os"] not in ["Windows","Arch"] or len(d["size"])!=2 or not all(type(n)==int and 100<=n<=65536 for n in d["size"]):raise ValueError("Invalid display")
+    if d["os"] not in ["Windows","Linux","Arch"] or len(d["size"])!=2 or not all(type(n)==int and 100<=n<=65536 for n in d["size"]):raise ValueError("Invalid display")
     if not re.fullmatch(r"-----BEGIN CERTIFICATE-----\s+[a-zA-Z0-9+/=\s]+-----END CERTIFICATE-----\s*",d["cert"]):raise ValueError("Invalid pairing file")
     return fingerprint(d)
 def localip():
@@ -60,7 +59,7 @@ def localip():
             sock.connect(("192.0.2.1",80))
             return sock.getsockname()[0]
     except Exception:return "127.0.0.1"
-platform="Windows" if win else "Arch"
+platform="Windows" if win else "Linux"
 def detected():
     name=re.sub("[^A-Za-z0-9_-]","-",socket.gethostname().split(".")[0])
     return (name if re.match("[A-Za-z]",name) else "PC-"+name)[:31]
@@ -234,6 +233,7 @@ root.configure(bg="#111a28",padx=22,pady=16)
 root.resizable(False,False)
 cards=json.loads(db.read_text()) if db.exists() else [seed(detected(),localip(),2,2)]
 me=cards[0]
+me["os"]=platform
 me["name"]=detected()
 def sync_displays(force=False):
     cache=base/"screens.json"

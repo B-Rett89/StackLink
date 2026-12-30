@@ -2,7 +2,7 @@
 
 **One keyboard and mouse for the computers on your desk.** Move the pointer across a screen edge to control another PC. The keyboard follows the pointer. Each computer keeps running its own desktop on its own monitor.
 
-[Download Windows x64](https://github.com/B-Rett89/StackLink/raw/refs/heads/main/downloads/StackLink-Windows-x64.zip) · [Download Arch Linux](https://github.com/B-Rett89/StackLink/raw/refs/heads/main/downloads/StackLink-Arch.tar.gz) · [SHA-256 checksums](downloads/SHA256SUMS) · [Detailed guide](docs/guide.md)
+[Download Windows x64](https://github.com/B-Rett89/StackLink/raw/refs/heads/main/downloads/StackLink-Windows-x64.zip) · [Download Linux](https://github.com/B-Rett89/StackLink/raw/refs/heads/main/downloads/StackLink-Linux.tar.gz) · [SHA-256 checksums](downloads/SHA256SUMS) · [Detailed guide](docs/guide.md)
 
 StackLink uses Deskflow for input and clipboard sharing. It adds LAN pairing, a physical monitor layout editor, file and folder transfers, desktop audio, hardware readings and reconnection controls. It works on a trusted local network without a cloud account.
 
@@ -10,7 +10,7 @@ StackLink uses Deskflow for input and clipboard sharing. It adds LAN pairing, a 
 
 ## A three-PC home lab
 
-Imagine sitting in front of two stacked ultrawides with a larger display to their right. The keyboard and mouse plug into **Main-PC**, the Windows Host. **Linux-Dev** runs Arch on the upper monitor. **Media-PC** drives the display on the right.
+Imagine sitting in front of two stacked ultrawides with a larger display to their right. The keyboard and mouse plug into **Main-PC**, the Windows Host. **Linux-Dev** runs Linux on the upper monitor. **Media-PC** drives the display on the right.
 
 ```text
 ┌─────────────────────┐
@@ -25,7 +25,7 @@ Imagine sitting in front of two stacked ultrawides with a larger display to thei
 
 Move up from Main-PC to type in a Linux terminal. Move right from either ultrawide to reach Media-PC. On the way back, the top half of the left edge leads to Linux-Dev and the bottom half leads to Main-PC.
 
-The screenshots show the Windows interface with fictional hostnames and example readings. The Arch app uses GTK.
+The screenshots show the Windows interface with fictional hostnames and example readings. The Linux app uses GTK.
 
 ## Install
 
@@ -39,20 +39,51 @@ Download the archive for each computer. GitHub’s **Code → Download ZIP** inc
 
 To check a Windows download from PowerShell in the download folder, run `Get-FileHash .\StackLink-Windows-x64.zip -Algorithm SHA256` and compare it with [SHA256SUMS](downloads/SHA256SUMS).
 
-### Arch Linux
+### Linux
 
-The tested environment is KDE Plasma with Deskflow 1.27. Install the system packages on an up-to-date Arch system, then extract the archive and launch from the graphical session.
+StackLink uses the same Python and GTK application across distributions. Use a native Linux desktop session with Python 3.10+, GTK 3, PyGObject, Tk, psutil, OpenSSL and a compatible **deskflow-core** executable. KDE Plasma on Arch Linux is the hardware-tested configuration. Other desktop environments and package versions can differ, especially for Wayland input permissions.
+
+**1. Install the desktop dependencies.** Choose one of these examples. Package names and versions depend on your distribution release.
+
+**Ubuntu, Debian and Linux Mint**
 
 ```sh
-sudo pacman -S --needed deskflow python python-gobject python-psutil gtk3 libappindicator tk openssl libpulse iproute2 xdg-utils kscreen xdg-desktop-portal-kde
-sha256sum StackLink-Arch.tar.gz
-# Compare the hash with downloads/SHA256SUMS before extracting.
-tar -xzf StackLink-Arch.tar.gz
-cd StackLink
-python stacklink.py --start
+sudo apt install python3 python3-gi gir1.2-gtk-3.0 python3-tk python3-psutil openssl xdg-utils x11-xserver-utils pulseaudio-utils
 ```
 
-Approve the KDE input prompt if you intend to share input. Desktop audio uses PulseAudio or the PulseAudio interface provided by PipeWire. For login startup, add the absolute path to **stacklink.py** with `--start --tray` to KDE Autostart. Arch requires a signed-in graphical session.
+**Fedora**
+
+```sh
+sudo dnf install python3 python3-gobject gtk3 python3-tkinter python3-psutil openssl xdg-utils xrandr pulseaudio-utils
+```
+
+**Arch Linux and derivatives**
+
+```sh
+sudo pacman -S --needed python python-gobject gtk3 tk python-psutil openssl xdg-utils xorg-xrandr libpulse
+```
+
+**2. Install Deskflow.** Use the native package for your distribution, such as [Fedora’s deskflow package](https://packages.fedoraproject.org/pkgs/deskflow/deskflow/) or `sudo pacman -S deskflow` on Arch. If the version in your distribution is missing or incompatible, check the [upstream releases](https://github.com/deskflow/deskflow/releases). StackLink was tested with Deskflow 1.27.0 and requires its **deskflow-core** command with server, client and --settings support. A sandboxed GUI installation alone may not expose that command.
+
+**3. Extract and check the Linux download.** Use your distribution’s Python interpreter with system packages available. Run StackLink as your normal desktop user.
+
+```sh
+sha256sum StackLink-Linux.tar.gz
+# Compare with downloads/SHA256SUMS before extracting.
+tar -xzf StackLink-Linux.tar.gz
+cd StackLink
+python3 stacklink.py --check
+python3 stacklink.py --start
+```
+
+If the engine lives outside your PATH, set `STACKLINK_DESKFLOW_CORE` to the absolute path of your trusted deskflow-core executable. The dependency check verifies that required components can be found. It does not test input permissions or the version of the engine.
+
+- **Wayland** — Use a compositor and desktop portal that support Deskflow input sharing. Approve the desktop prompt. If the compositor lacks support, try an X11 session if available.
+- **Displays** — StackLink reads KDE’s kscreen-doctor, GNOME’s display service or XRandR on X11, with GTK as a fallback. For fractional scaling, check the reported pixels in Monitors and override them if needed.
+- **Tray** — Ayatana AppIndicator and AppIndicator are optional. Without a connected tray, minimize keeps the app in the taskbar and closing the window exits.
+- **Audio** — Use PulseAudio or PipeWire with its PulseAudio interface. The desktop audio feature uses pactl, parec and pacat.
+- **Autostart** — Add the full path to stacklink.py with `--start --tray` to your desktop environment’s startup applications. Linux requires a signed-in graphical session.
+- **Upgrading** — Existing Arch pairing files remain valid. Update the Windows build before adding new Linux PCs so its pairing editor recognizes the Linux label.
 
 ## Pair computers
 
@@ -114,6 +145,6 @@ Only keyboard and mouse are intended to work before sign-in. Audio, file transfe
 
 ## Settings, updates and source
 
-- Windows stores profiles in `%LOCALAPPDATA%\StackLink`. Arch uses `~/.local/share/StackLink`. These contain private pairing material. Never upload them or copy one PC’s identity to another PC.
-- To update, exit StackLink, extract the new version, keep the profile in place, update any shortcuts and restart. On Arch, preserve the existing settings directory if it also contains your application files.
+- Windows stores profiles in `%LOCALAPPDATA%\StackLink`. Linux uses `~/.local/share/StackLink`. These contain private pairing material. Never upload them or copy one PC’s identity to another PC.
+- To update, exit StackLink, extract the new version, keep the profile in place, update any shortcuts and restart. On Linux, preserve the existing settings directory if it also contains your application files.
 - [Build and test instructions](docs/development.md) cover the Windows launcher, Linux sources and isolated checks. [Third-party components](docs/development.md#components) include Deskflow, Python and the audio dependencies.
