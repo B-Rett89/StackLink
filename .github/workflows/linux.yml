@@ -23,3 +23,5 @@ jobs:
           xvfb-run -a /usr/bin/python3 tests/linux_smoke.py "$RUNNER_TEMP/stacklink-test/StackLink"
       - name: Verify update signature, archive and rollback
         run: /usr/bin/python3 tests/updates.py -v
+      - name: Test theme editor and custom color persistence
+        run: xvfb-run -a /usr/bin/python3 tests/themes.py "$RUNNER_TEMP/stacklink-test/StackLink"

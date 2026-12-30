@@ -212,6 +212,189 @@ class Nearby:
                 self.seen[fp]=(now,d)
             except (ValueError,TypeError,RecursionError):continue
         return [d for _,d in self.seen.values()]
+# The editor and pairing window share one palette. Both dashboards read the
+# derived colors so the same choices render consistently across toolkits.
+PRESETS={
+    "Classic": ("#111A28","#E9F1FA","#263447","#63E1C0"),
+    "Daylight":("#F6F8FC","#172845","#DFE7F6","#2455C3"),
+    "Midnight":("#080C14","#E5F1FF","#192C45","#59B6FF"),
+    "Orchid":  ("#21172D","#F5EBFF","#432E54","#D1A1FF"),
+    "Ember":   ("#241B1A","#FFF1E6","#49302B","#FF996B"),
+    "Sage":    ("#EFF3EB","#20392F","#D3E3D4","#22644F"),
+}
+theme_path=base/"theme.json"
+
+def rgb(color):
+    return [int(color[i:i+2],16) for i in (1,3,5)]
+
+def mix(a,b,amount):
+    return "#%02X%02X%02X"%tuple(round(x+(y-x)*amount) for x,y in zip(rgb(a),rgb(b)))
+
+def contrast(a,b):
+    def light(c):
+        channels=[x/255 for x in rgb(c)]
+        return sum(w*(s/12.92 if s<=.04045 else ((s+.055)/1.055)**2.4)
+                   for s,w in zip(channels,(.2126,.7152,.0722)))
+    x,y=sorted([light(a),light(b)])
+    return (y+.05)/(x+.05)
+
+def valid_colors(values):
+    return isinstance(values,(list,tuple)) and len(values)==4 and all(
+        isinstance(v,str) and re.fullmatch("#[0-9a-fA-F]{6}",v) for v in values)
+
+def palette(values):
+    bg,text,button,accent=values
+    def readable(fill,preferred):
+        if contrast(fill,preferred)>=4.5:return preferred
+        return max(("#000000","#FFFFFF"),key=lambda c:contrast(c,fill))
+    def tint(fill,other,weight):
+        while weight>.005 and contrast(mix(fill,other,weight),text)<4.5:weight/=2
+        return mix(fill,other,weight) if weight>.005 else fill
+    surface=tint(bg,button,.55)
+    return dict(bg=bg,text=text,button=button,accent=accent,onButton=readable(button,text),
+        onAccent=readable(accent,bg),heading=accent if contrast(bg,accent)>=4.5 else text,
+        surface=surface,grid=mix(bg,text,.24),local=tint(bg,accent,.25),
+        remote=tint(surface,text,.08),outline=mix(text,bg,.32),
+        hover=mix(button,readable(button,text),.08))
+
+def load_theme():
+    try:
+        obj=json.loads(theme_path.read_text(encoding="utf8"))
+        custom=obj.get("custom")
+        if not valid_colors(custom) or contrast(*custom[:2])<4.5:custom=None
+        name=obj["name"]
+        if name in PRESETS or (name=="Custom" and custom):return name,custom
+    except (OSError,ValueError,TypeError,AttributeError,KeyError):pass
+    return "Classic",None
+
+def save_theme(name,values,custom):
+    if not valid_colors(values) or contrast(*values[:2])<4.5:
+        raise ValueError("Choose more contrast between text and background.")
+    data=dict(name=name,custom=list(values) if name=="Custom" else custom,colors=palette(values))
+    with tempfile.NamedTemporaryFile("w",dir=base,delete=False,encoding="utf8") as f:
+        json.dump(data,f)
+    Path(f.name).replace(theme_path)
+
+def theme_editor(root):
+    from tkinter import colorchooser
+    name,custom=load_theme()
+    family="Segoe UI" if win else "DejaVu Sans"
+    bg="#111A28";ink="#E9F1FA";muted="#B6C4D8";mint="#63E1C0";panel="#263447"
+    root.title("StackLink   /   Themes")
+    root.configure(bg=bg,padx=22,pady=16)
+    root.resizable(False,False)
+    def row():
+        frame=tk.Frame(root,bg=bg)
+        frame.pack(fill="x")
+        return frame
+    def caption(parent,text,fg=ink,size=10,bold=False):
+        return tk.Label(parent,text=text,fg=fg,bg=bg,font=(family,size,"bold" if bold else "normal"),anchor="w")
+    def action(parent,title,fn,primary=False):
+        return tk.Button(parent,text=title,command=fn,bg=mint if primary else panel,fg=bg if primary else ink,
+            relief="flat",bd=0,padx=14,pady=7,font=(family,10,"bold"),cursor="hand2",
+            activebackground="#A8F4E1",activeforeground=bg)
+    top=row()
+    caption(top,"Themes",ink,17,True).pack(side="left")
+    caption(top,"This PC only",muted).pack(side="right")
+    grid=row()
+    tiles={}
+    variables=[tk.StringVar() for _ in range(4)]
+    def choose(values):
+        for var,value in zip(variables,values):var.set(value)
+        refresh()
+    for i,(title,values) in enumerate(PRESETS.items()):
+        p=palette(values)
+        tile=tk.Canvas(grid,bg=p["bg"],width=170,height=58,bd=0,highlightthickness=2,
+                       highlightbackground=panel,highlightcolor=ink,takefocus=True,cursor="hand2")
+        tile.grid(column=i%3,row=i//3,padx=3,pady=4,sticky="ew")
+        grid.columnconfigure(i%3,weight=1)
+        tile.create_text(11,16,text=title,anchor="w",font=(family,10,"bold"),fill=p["text"])
+        tile.create_rectangle(11,33,55,47,fill=p["accent"],outline="")
+        tile.create_rectangle(60,33,102,47,fill=p["button"],outline="")
+        tile.create_rectangle(107,33,150,47,fill=p["button"],outline="")
+        for event in ("<Button-1>","<Return>","<space>"):
+            tile.bind(event,lambda e,v=values:choose(v))
+        tiles[title]=tile
+    custom_row=row()
+    caption(custom_row,"Custom colors",ink,11,True).pack(side="left",pady=10)
+    if custom:action(custom_row,"Load custom",lambda:choose(custom)).pack(side="right")
+    fields=row()
+    chips=[]
+    def pick(i):
+        current=variables[i].get()
+        if not re.fullmatch("#[0-9a-fA-F]{6}",current):current=PRESETS["Classic"][i]
+        value=colorchooser.askcolor(current,parent=root,title="Choose "+names[i].lower()+" color")[1]
+        if value:variables[i].set(value.upper())
+    names=("Background","Text","Buttons","Accent")
+    for i,(title,var) in enumerate(zip(names,variables)):
+        fields.columnconfigure(i,weight=1)
+        caption(fields,title,muted).grid(row=0,column=i,sticky="w",padx=3)
+        part=tk.Frame(fields,bg=panel,padx=4,pady=4)
+        part.grid(row=1,column=i,sticky="ew",padx=3,pady=3)
+        border=tk.Frame(part,bg="#8499B1",padx=1,pady=1)
+        border.pack(side="left",fill="y")
+        chip=tk.Button(border,command=lambda i=i:pick(i),width=3,relief="flat",bd=0,cursor="hand2",takefocus=True)
+        chip.pack(fill="both",expand=True)
+        chips.append(chip)
+        tk.Entry(part,textvariable=var,width=8,font=("Consolas" if win else "DejaVu Sans Mono",10),
+                 bg=panel,fg=ink,relief="flat",insertbackground=ink).pack(side="left",padx=5,pady=4)
+    caption(root,"Click a color square or enter a six-digit hex code.",muted,9).pack(anchor="w",pady=3)
+    preview=tk.Frame(root,padx=14,pady=12,highlightthickness=1,highlightbackground=panel)
+    preview.pack(fill="x",pady=(10,4))
+    heading=caption(preview,"StackLink",ink,13,True)
+    heading.grid(row=0,column=0,sticky="w")
+    badge=caption(preview,"",mint,10,True)
+    badge.grid(row=0,column=1,sticky="e")
+    example=caption(preview,"Keyboard and mouse sharing",ink)
+    example.grid(row=1,column=0,columnspan=2,sticky="w",pady=(1,9))
+    samples=[]
+    for i,title in enumerate(("Host","Client")):
+        preview.columnconfigure(i,weight=1,uniform="role")
+        sample=tk.Label(preview,text=title,font=(family,10,"bold"),pady=6)
+        sample.grid(row=2,column=i,sticky="ew",padx=(0,3) if i==0 else (3,0))
+        samples.append(sample)
+    note=caption(root,"",muted,9)
+    note.pack(fill="x",pady=4)
+    foot=row()
+    def refresh(*_):
+        values=tuple(v.get().upper() for v in variables)
+        for chip,value in zip(chips,values):
+            if re.fullmatch("#[0-9A-F]{6}",value):chip.configure(bg=value,activebackground=value)
+        valid=valid_colors(values)
+        selected=next((k for k,v in PRESETS.items() if v==values),"Custom")
+        for k,tile in tiles.items():tile.configure(highlightbackground=mint if k==selected else panel)
+        error=""
+        if not valid:error="Enter a color like #63E1C0 in each field."
+        else:
+            p=palette(values)
+            preview.configure(bg=p["bg"])
+            for label in (heading,example):label.configure(bg=p["bg"],fg=p["text"])
+            badge.configure(bg=p["bg"],fg=p["heading"],text=selected)
+            samples[0].configure(bg=p["accent"],fg=p["onAccent"])
+            samples[1].configure(bg=p["button"],fg=p["onButton"])
+            if contrast(*values[:2])<4.5:error="Choose lighter text or a darker background, or the reverse."
+            elif contrast(values[2],values[3])<1.35:error="Choose different button and accent colors to distinguish the active tab."
+        note.configure(text=error or "Button labels adjust automatically for readability.",fg="#FFB69C" if error else muted)
+        save.configure(state="disabled" if error else "normal")
+        return selected,values
+    def apply():
+        selected,values=refresh()
+        if save.cget("state")=="disabled":return
+        try:save_theme(selected,values,custom)
+        except OSError as exc:
+            mb.showerror("Cannot save theme",str(exc),parent=root)
+            return
+        root.destroy()
+    action(foot,"Reset to Classic",lambda:choose(PRESETS["Classic"])).pack(side="left")
+    save=action(foot,"Apply theme",apply,True)
+    save.pack(side="right")
+    action(foot,"Cancel",root.destroy).pack(side="right",padx=8)
+    for var in variables:var.trace_add("write",refresh)
+    choose(PRESETS.get(name,custom))
+    root.bind("<Escape>",lambda e:root.destroy())
+    root.mainloop()
+
+
 if __name__=="__main__" and "--card" in sys.argv:
     print(json.dumps(seed(detected(),localip(),2,2 if win else 1)))
     sys.exit()
@@ -227,9 +410,18 @@ iconfile=Path(__file__).resolve().with_name("StackLink.png")
 if iconfile.exists():
     window_icon=tk.PhotoImage(file=str(iconfile))
     root.iconphoto(True,window_icon)
+if "--themes" in sys.argv:
+    theme_editor(root)
+    sys.exit()
+active_name,saved_custom=load_theme()
+T=palette(PRESETS.get(active_name,saved_custom))
+for option,value in {"*Button.background":"button","*Button.foreground":"onButton",
+                     "*Button.activeBackground":"hover","*Button.activeForeground":"onButton",
+                     "*Entry.background":"surface","*Entry.foreground":"text",
+                     "*Entry.insertBackground":"text"}.items():root.option_add(option,T[value])
 layout_only="--layout" in sys.argv and db.exists()
 root.title("StackLink   /   "+("Edit monitor layout" if layout_only else "Pair PCs"))
-root.configure(bg="#111a28",padx=22,pady=16)
+root.configure(bg=T["bg"],padx=22,pady=16)
 root.resizable(False,False)
 cards=json.loads(db.read_text()) if db.exists() else [seed(detected(),localip(),2,2)]
 me=cards[0]
@@ -263,9 +455,9 @@ def sync_displays(force=False):
         mb.showinfo("Re-sync displays","\n".join(report)+"\n\nSave layout to keep changes.")
 sync_displays()
 me["cert"]=identity()
-def label(txt):tk.Label(root,text=txt,bg="#111a28",fg="#e2edfa",font=("Segoe UI",11),anchor="w").pack(fill="x",pady=4)
+def label(txt):tk.Label(root,text=txt,bg=T["bg"],fg=T["text"],font=("Segoe UI",11),anchor="w").pack(fill="x",pady=4)
 def bar():
-    f=tk.Frame(root,bg="#111a28")
+    f=tk.Frame(root,bg=T["bg"])
     f.pack(fill="x",pady=6)
     return f
 if not layout_only:label("This PC     /     Computer name and local IPv4 address")
@@ -281,7 +473,7 @@ def btn(f,text,fn):
     def run():
         try:fn()
         except Exception as e:mb.showerror("StackLink",str(e))
-    tk.Button(f,text=text,command=run,relief="flat",bg="#65e2c2",fg="#111a28",padx=6,pady=6).pack(side="left",padx=3)
+    tk.Button(f,text=text,command=run,relief="flat",bg=T["accent"],fg=T["onAccent"],padx=6,pady=6).pack(side="left",padx=3)
 def export():
     update()
     p=fd.asksaveasfilename(initialfile=me["name"]+".stacklink",defaultextension=".stacklink")
@@ -322,23 +514,23 @@ def place(d):
 def discover():
     update()
     scan=Nearby(me)
-    w=tk.Toplevel(root,bg="#111a28",padx=18,pady=16)
+    w=tk.Toplevel(root,bg=T["bg"],padx=18,pady=16)
     w.bind("<Destroy>",lambda event:scan.sock.close() if event.widget is w else None)
     w.title("StackLink   /   Find PCs")
     w.transient(root)
     w.grab_set()
-    def line(s,color="white"):
-        t=tk.Label(w,text=s,bg="#111a28",fg=color,font=("Segoe UI",11))
+    def line(s,color=T["text"]):
+        t=tk.Label(w,text=s,bg=T["bg"],fg=color,font=("Segoe UI",11))
         t.pack(anchor="w",pady=4)
         return t
-    line("Open Find PCs on both computers on the same trusted LAN.","#65e2c2")
+    line("Open Find PCs on both computers on the same trusted LAN.",T["heading"])
     line("Visible here • PC name, OS, resolution and public certificate")
     status=line("")
     box=tk.Listbox(w,width=64,height=6,font=("Segoe UI",11),exportselection=False,
-                   bg="#172537",fg="white",selectbackground="#65e2c2",selectforeground="#111a28")
+                   bg=T["surface"],fg=T["text"],selectbackground=T["accent"],selectforeground=T["onAccent"])
     box.pack(fill="x")
     line("Select each other. Compare every group on both screens.")
-    code=line("","#65e2c2")
+    code=line("",T["heading"])
     line("Adding a PC allows input, clipboard and file sharing after saving.")
     line("No PCs listed? Close this window to pair using a file.")
     if not win and Path("/usr/bin/firewall-cmd").exists() and Path("/usr/bin/pkexec").exists():
@@ -385,7 +577,7 @@ def discover():
             place(d.copy())
             close()
         except Exception as e:mb.showerror("StackLink",str(e),parent=w)
-    accept=tk.Button(w,text="Codes match — add PC",command=confirm,bg="#65e2c2",relief="flat",pady=7,state="disabled")
+    accept=tk.Button(w,text="Codes match — add PC",command=confirm,bg=T["accent"],relief="flat",pady=7,state="disabled")
     accept.pack(side="left",pady=8)
     tk.Button(w,text="Close",command=close,relief="flat",pady=7).pack(side="right")
     w.protocol("WM_DELETE_WINDOW",close)
@@ -422,7 +614,7 @@ else:
     label("Choose Find PCs on both computers, then compare the codes.")
     label("Paired computers     /     Select a PC to manage it")
     peers=tk.Listbox(root,width=70,height=5,exportselection=False,font=("Segoe UI",11),
-                     bg="#172537",fg="white",selectbackground="#65e2c2",selectforeground="#111a28")
+                     bg=T["surface"],fg=T["text"],selectbackground=T["accent"],selectforeground=T["onAccent"])
     peers.pack(fill="x")
     def select_peer(event):
         global selected
@@ -437,9 +629,9 @@ else:
     label("This PC’s verification code for file pairing")
     label(fingerprint(me)[:32]+"    "+fingerprint(me)[32:])
 from tkinter import font as tkfont
-frame=tk.Frame(root,bg="#111a28")
+frame=tk.Frame(root,bg=T["bg"])
 if layout_only:frame.pack()
-canvas=tk.Canvas(frame,width=800,height=350,bg="#172537",highlightthickness=0)
+canvas=tk.Canvas(frame,width=800,height=350,bg=T["surface"],highlightthickness=0)
 canvas.grid(row=0,column=0)
 sx=tk.Scrollbar(frame,orient="horizontal",command=canvas.xview)
 sy=tk.Scrollbar(frame,command=canvas.yview)
@@ -491,8 +683,8 @@ def draw():
     else:sx.grid_remove()
     if ys[-1]>351:sy.grid(row=0,column=1,sticky="ns")
     else:sy.grid_remove()
-    for x in xs:canvas.create_line(x,0,x,ys[-1],fill="#30445c")
-    for y in ys:canvas.create_line(0,y,xs[-1],y,fill="#30445c")
+    for x in xs:canvas.create_line(x,0,x,ys[-1],fill=T["grid"])
+    for y in ys:canvas.create_line(0,y,xs[-1],y,fill=T["grid"])
     for c in cards:
         i,j=c["x"],c["y"]
         w,h=[n*scale for n in dims[i,j]]
@@ -505,15 +697,15 @@ def draw():
         off=c.get("rowOffset",0)
         if off:y=ys[j+(1 if off>0 else 0)]
         boxes.append((c,x,y,w,h))
-        canvas.create_rectangle(x-w/2,y-h/2,x+w/2,y+h/2,fill="#236157" if c==me else "#314b69",outline="#6ff9d6" if c==selected else "#91adcc",width=2,tags="screen")
+        canvas.create_rectangle(x-w/2,y-h/2,x+w/2,y+h/2,fill=T["local"] if c==me else T["remote"],outline=T["heading"] if c==selected else T["outline"],width=2,tags="screen")
         px=min(16,int(h/3.7),int(w/7.8))
         title=c["name"]
         font=tkfont.Font(root=root,family="Segoe UI",size=-px,weight="bold")
         while len(title)>2 and font.measure(title)>w-12:title=title[:-2]+"…"
-        canvas.create_text(x,y-px*.66,text=title,fill="white",font=("Segoe UI",-px,"bold"),tags="screen")
+        canvas.create_text(x,y-px*.66,text=title,fill=T["text"],font=("Segoe UI",-px,"bold"),tags="screen")
         detail="%d × %d"%tuple(c["size"])
         if c.get("inches") and w>=px*11:detail+="   •   %g in"%c["inches"]
-        canvas.create_text(x,y+px*.71,text=detail,fill="#dbf1fd",font=("Segoe UI",-(px-1)),tags="screen")
+        canvas.create_text(x,y+px*.71,text=detail,fill=T["text"],font=("Segoe UI",-(px-1)),tags="screen")
     w,h=selected["size"]
     factor=math.gcd(w,h)
     diag=("%g in (%s)"%(selected["inches"],"auto" if selected.get("autoInches") else "manual")) if selected.get("inches") else "Size estimated"
@@ -545,10 +737,10 @@ def preview(e):
     i,r=pos
     if r%1:
         y=ys[int(r+.5)]
-        canvas.create_line(xs[i],y,xs[i+1],y,width=4,fill="#65e2c2",tags="preview")
+        canvas.create_line(xs[i],y,xs[i+1],y,width=4,fill=T["accent"],tags="preview")
     else:
         j=int(r)
-        canvas.create_rectangle(xs[i]+2,ys[j]+2,xs[i+1]-2,ys[j+1]-2,outline="#65e2c2",width=2,dash=(5,4),tags="preview")
+        canvas.create_rectangle(xs[i]+2,ys[j]+2,xs[i+1]-2,ys[j+1]-2,outline=T["accent"],width=2,dash=(5,4),tags="preview")
 def move_to(i,r):
     if not 0<=r<=4:return
     def row(c):return c["y"]+c.get("rowOffset",0)
@@ -575,18 +767,18 @@ def release(e):
 canvas.bind("<Button-1>",press)
 canvas.bind("<B1-Motion>",preview)
 canvas.bind("<ButtonRelease-1>",release)
-tk.Label(root,textvariable=note,bg="#111a28",fg="white").pack(pady=5)
+tk.Label(root,textvariable=note,bg=T["bg"],fg=T["text"]).pack(pady=5)
 def edit_display():
     card=selected
     dialog=tk.Toplevel(root)
     dialog.title("Display   /   "+card["name"])
-    dialog.configure(bg="#111a28",padx=20,pady=16)
+    dialog.configure(bg=T["bg"],padx=20,pady=16)
     dialog.transient(root)
     dialog.grab_set()
     fields=[]
-    tk.Label(dialog,text="Leave the diagonal blank for automatic detection.",bg="#111a28",fg="#63e1c0").pack(pady=5)
+    tk.Label(dialog,text="Leave the diagonal blank for automatic detection.",bg=T["bg"],fg=T["heading"]).pack(pady=5)
     for title,value in zip(("Width in pixels","Height in pixels","Diagonal in inches (optional)"),[*card["size"],card.get("inches","")]):
-        tk.Label(dialog,text=title,bg="#111a28",fg="white").pack(anchor="w")
+        tk.Label(dialog,text=title,bg=T["bg"],fg=T["text"]).pack(anchor="w")
         field=tk.Entry(dialog,width=32)
         field.insert(0,str(value))
         field.pack(pady=5)

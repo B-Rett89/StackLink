@@ -126,8 +126,8 @@ class StackLink : Form {
    foreach(var item in rows){
     ids.Add(item.Key);list.Items.Add(item.Value[0].Text+"   ("+item.Key+")");
    }
-   var send=new Button{Text="Send",Left=199,Top=181,Width=175,Height=39,BackColor=mint,ForeColor=BackColor,FlatStyle=FlatStyle.Flat,Enabled=false,DialogResult=DialogResult.OK};
-   var cancel=new Button{Text="Cancel",Left=16,Top=181,Width=170,Height=39,BackColor=panel,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};
+   var send=new Button{Text="Send",Left=199,Top=181,Width=175,Height=39,BackColor=mint,ForeColor=onAccent,FlatStyle=FlatStyle.Flat,Enabled=false,DialogResult=DialogResult.OK};
+   var cancel=new Button{Text="Cancel",Left=16,Top=181,Width=170,Height=39,BackColor=buttonFill,ForeColor=onButton,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};
    list.SelectedIndexChanged+=delegate{send.Enabled=list.SelectedIndex>=0;};
    list.DoubleClick+=delegate{if(send.Enabled)send.PerformClick();};
    dialog.Controls.AddRange(new Control[]{list,send,cancel});dialog.AcceptButton=send;dialog.CancelButton=cancel;
@@ -158,10 +158,10 @@ class StackLink : Form {
  }
  void PaintRole(){
   foreach(var b in new[]{masterButton,slaveButton}){
-    var fill=b.Checked?mint:panel;
+    var fill=b.Checked?mint:buttonFill;
     b.BackColor=fill;b.FlatAppearance.CheckedBackColor=fill;
-    b.FlatAppearance.MouseOverBackColor=b.Checked?mint:Color.FromArgb(53,73,96);
-    b.ForeColor=b.Checked?BackColor:ink;
+    b.FlatAppearance.MouseOverBackColor=b.Checked?mint:hover;
+    b.ForeColor=b.Checked?onAccent:onButton;
   }
   audio.Text=master?"Receive audio from all Clients":"Send this PC's audio to the Host";
  }
@@ -178,12 +178,49 @@ class StackLink : Form {
  int countdown;
  string error="";
  Color ink=Color.FromArgb(233,241,250), mint=Color.FromArgb(99,225,192), panel=Color.FromArgb(38,52,71);
+ Color onButton,onAccent,buttonFill,heading,hover;
+ int selectedPage;
+ Button themes;
+ public class ThemeData { public System.Collections.Generic.Dictionary<string,string> colors {get;set;} }
+ void ApplyTheme(){
+  var path=Path.Combine(home,"theme.json");
+  Color bg=Color.FromArgb(17,26,40);
+  ink=onButton=Color.FromArgb(233,241,250);mint=heading=Color.FromArgb(99,225,192);
+  buttonFill=panel=Color.FromArgb(38,52,71);hover=Color.FromArgb(53,73,96);onAccent=bg;
+  try{
+   if(File.Exists(path)){
+    var colors=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<ThemeData>(File.ReadAllText(path)).colors;
+    var palette=new[]{"bg","text","button","accent","onButton","onAccent","heading","surface","hover"}.Select(k=>{
+     if(!System.Text.RegularExpressions.Regex.IsMatch(colors[k],"^#[a-fA-F0-9]{6}$"))throw new FormatException();
+     return ColorTranslator.FromHtml(colors[k]);
+    }).ToArray();
+    bg=palette[0];ink=palette[1];buttonFill=palette[2];mint=palette[3];onButton=palette[4];onAccent=palette[5];heading=palette[6];panel=palette[7];hover=palette[8];
+   }
+  }catch(Exception){Audit("Using default theme");}
+  SuspendLayout();BackColor=bg;ForeColor=ink;
+  PaintChildren(this);PaintRole();SelectPage(selectedPage);ResumeLayout();
+ }
+ void PaintChildren(Control parent){
+  foreach(Control c in parent.Controls){
+   if(c is Panel){c.BackColor=BackColor;PaintChildren(c);}
+   else if(c is Button){
+    var b=(Button)c;
+    bool active=(string)b.Tag=="accent";
+    b.BackColor=active?mint:buttonFill;b.ForeColor=active?onAccent:onButton;
+    b.FlatAppearance.MouseOverBackColor=active?mint:hover;
+    b.FlatAppearance.MouseDownBackColor=b.BackColor;
+   }else if(c is ListBox || c==target){c.BackColor=panel;c.ForeColor=ink;}
+   else if(c is Label || c is CheckBox){c.ForeColor=(string)c.Tag=="heading"?heading:ink;c.BackColor=BackColor;}
+  }
+ }
  Label Line(string value,int top,int size,Color color,bool bold=false){
   Label l=new Label{Text=value,ForeColor=color,Left=26,Top=top,Width=490,Height=size>=18?38:22,UseMnemonic=false,Font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular)};
+  if(color==mint){l.Tag="heading";if(heading!=Color.Empty)l.ForeColor=heading;}
   Host.Controls.Add(l);return l;
  }
  Button ActionButton(string title,int x,Color bg,Color fg,EventHandler handler){
   Button b=new Button{Text=title,Left=x,Top=151,Width=239,Height=44,BackColor=bg,ForeColor=fg,FlatStyle=FlatStyle.Flat};
+  if(bg==mint)b.Tag="accent";
   b.FlatAppearance.BorderSize=0;b.Click+=handler;Host.Controls.Add(b);return b;
  }
 
@@ -355,18 +392,20 @@ class StackLink : Form {
    }catch(InvalidOperationException){}
   });
  }
- void Edit(bool layout){
-  if(serviceMode||openEditor!=null)return;
-  var editor=openEditor=Setup(layout);
-  arrange.Enabled=pairPC.Enabled=signin.Enabled=false;
+ void Edit(bool layout,bool theme=false){
+  if((serviceMode&&!theme)||openEditor!=null)return;
+  var editor=openEditor=Setup(layout,theme);
+  themes.Enabled=arrange.Enabled=pairPC.Enabled=signin.Enabled=false;
   editor.Exited+=delegate{if(!exiting && IsHandleCreated)BeginInvoke((MethodInvoker)delegate{
-   editor.Dispose();openEditor=null;signin.Enabled=true;RefreshSignIn();RefreshMonitors();
+   editor.Dispose();openEditor=null;themes.Enabled=signin.Enabled=true;
+   if(theme)ApplyTheme();
+   RefreshSignIn();RefreshMonitors();
   });};
   editor.EnableRaisingEvents=true;
  }
- static Process Setup(bool layout=false){
+ static Process Setup(bool layout=false,bool theme=false){
   string path=Application.StartupPath;
-  return Process.Start(new ProcessStartInfo(Path.Combine(path,@"runtime\python.exe"),"-I -X utf8 \""+Path.Combine(path,"setup.py")+"\""+(layout?" --layout":"")){UseShellExecute=false,CreateNoWindow=true});
+  return Process.Start(new ProcessStartInfo(Path.Combine(path,@"runtime\python.exe"),"-I -X utf8 \""+Path.Combine(path,"setup.py")+"\""+(theme?" --themes":layout?" --layout":"")){UseShellExecute=false,CreateNoWindow=true});
  }
  void ResetAll(bool userRequest=false){
   if(changing)return;
@@ -410,10 +449,13 @@ class StackLink : Form {
   monitorHint.Text=serviceMode?"Disable lock screen access on Main to edit this layout.":"After saving changes, select Re-sync on Main.";
  }
  void SelectPage(int index){
+  selectedPage=index;
   for(int i=0;i<4;i++){
    pages[i].Visible=i==index;
-   tabs[i].BackColor=i==index?mint:panel;
-   tabs[i].ForeColor=i==index?BackColor:ink;
+   tabs[i].BackColor=i==index?mint:buttonFill;
+   tabs[i].ForeColor=i==index?onAccent:onButton;
+   tabs[i].FlatAppearance.MouseOverBackColor=i==index?mint:hover;
+   tabs[i].FlatAppearance.MouseDownBackColor=tabs[i].BackColor;
   }
   if(index==2)RefreshMonitors();
  }
@@ -431,7 +473,9 @@ class StackLink : Form {
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   Line("StackLink",10,19,ink,true).Width=165;
   state=Line("",60,10,mint,true);
-  state.SetBounds(191,20,325,23);state.TextAlign=ContentAlignment.MiddleRight;
+  state.SetBounds(177,20,223,23);state.TextAlign=ContentAlignment.MiddleRight;state.AutoEllipsis=true;
+  themes=ActionButton("Themes",414,panel,ink,delegate{Edit(false,true);});
+  themes.SetBounds(414,13,102,36);
   string[] names={"Main","File Transfers","Monitors","Hardware Info"};
   int[] widths={85,135,112,146};
   int left=26;
@@ -462,7 +506,7 @@ class StackLink : Form {
   pairPC=ActionButton("Pair PCs",26,panel,mint,delegate{Edit(false);});
   pairPC.SetBounds(26,222,239,44);
   signin.SetBounds(277,222,239,44);
-  serviceInfo=Line("",288,10,ink);SelectPage(0);
+  serviceInfo=Line("",288,10,ink);ApplyTheme();
   RefreshSignIn();
   Microsoft.Win32.SystemEvents.SessionSwitch+=SessionChanged;
   Microsoft.Win32.SystemEvents.PowerModeChanged+=PowerChanged;

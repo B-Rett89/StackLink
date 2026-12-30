@@ -101,3 +101,14 @@ Use the full download once to upgrade from an older version. Beginning with 1.0.
 **Update now** asks you to confirm a restart. Finish transfers and save any layout edits first. Otherwise the update runs on the next launch. To restart an app hidden in the tray, right-click its icon, choose Exit and open it again. Keep the app folder writable and the full archive contents together. The separate Windows sign-in service, operating system dependencies and your pairing profiles are not upgraded by the desktop updater.
 
 StackLink checks the signature and archive hash again at installation. If the download is unavailable, keep using the current version and try later. If installation fails, StackLink attempts to restore the previous files. After a failed install, check manually to retry or extract the latest complete download to a fresh folder. The source checkout on Linux does not update itself.
+
+## Themes
+
+Select **Themes** on the dashboard and click a preset to preview it. Use **Apply theme** to save the new look on this computer. The other computers keep their own settings.
+
+- **Custom colors** — Click the square beside a color to open the color picker. You can also enter a six-digit hex color such as `#63E1C0`.
+- **Buttons** changes ordinary buttons and inactive tabs. **Accent** highlights the selected tab, role and primary actions. Button text adjusts for readability.
+- If the preview warns about contrast, choose different text and background colors or make Buttons and Accent more distinct.
+- **Load custom** restores the last custom colors you applied. **Reset to Classic** previews the original palette. **Cancel** discards unsaved edits.
+
+The theme lives in theme.json inside your local profile. System dialogs, title bars, the tray icon and the theme editor use their own colors.

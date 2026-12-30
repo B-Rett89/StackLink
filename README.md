@@ -109,6 +109,17 @@ Use the half-row buttons to center **Media-PC** beside the stack. Moving left fr
 
 </details>
 
+## Themes
+
+Click **Themes** at the top of StackLink. Choose **Classic**, **Daylight**, **Midnight**, **Orchid**, **Ember** or **Sage**. For a custom look, click a color square or enter a hex code for the background, text, buttons and accent. Check the preview and click **Apply theme**. Each PC remembers its own choice.
+
+<details>
+<summary>See the Daylight theme</summary>
+
+![StackLink in Daylight with a light background and blue controls](docs/images/daylight.png)
+
+</details>
+
 ## Everyday use
 
 - **Clipboard** — Copy text, move to the other PC and paste.

@@ -58,25 +58,34 @@ def diagnostics(*_):
     dialog.run()
     dialog.destroy()
 css=Gtk.CssProvider()
-css.load_from_data(b"""
-window,notebook,notebook stack,notebook header {background:#111a28;border:none;}
-notebook tab {background:#263447;margin-right:4px;padding:10px 14px;}
-notebook tab label {font:bold 14px sans-serif;}
-notebook tab:checked {background:#63e1c0;}
-notebook tab:checked label {color:#111a28;}
-window {background:#111a28;}
-label {color:#e9f1fa;font: 15px sans-serif;}
+def apply_theme():
+    colors=dict(bg="#111A28",button="#263447",text="#E9F1FA",accent="#63E1C0",onButton="#E9F1FA",
+                onAccent="#111A28",heading="#63E1C0",surface="#263447",hover="#354960")
+    try:
+        saved=json.loads((base/"theme.json").read_text())["colors"]
+        if all(re.fullmatch("#[0-9A-Fa-f]{6}",saved[k]) for k in colors):colors={k:saved[k] for k in colors}
+    except (ValueError,OSError,TypeError,KeyError):pass
+    style="""
+window,notebook,notebook stack,notebook header,viewport {background:@bg;color:@text;border:none;}
+notebook tab {background:@button;margin-right:4px;padding:10px 14px;}
+notebook tab label {font:bold 14px sans-serif;color:@onButton;}
+notebook tab:checked {background:@accent;}
+notebook tab:checked label {color:@onAccent;}
+label {color:@text;font:15px sans-serif;}
 #title {font:bold 26px sans-serif;}
-#state,#tag {color:#63e1c0;font-weight:bold;}
-#top,#bottom {background:#263447;padding:15px;font:bold 14px sans-serif;}
-#top {color:#63e1c0;}
-button {background:#263447;color:white;border:none;padding:10px;}
-button label {color:white;}
-#role:checked {background:#63e1c0;}
-#role:checked label {color:#111a28;font-weight:bold;}
-#toggle {background:#63e1c0;}
-#toggle label {color:#111a28;font-weight:bold;}
-""")
+#state,#tag {color:@heading;font-weight:bold;}
+#top,#bottom {background:@surface;color:@text;padding:15px;font:bold 14px sans-serif;}
+button {background:@button;color:@onButton;border:none;padding:10px;}
+button label {color:@onButton;}
+button:hover,notebook tab:hover {background:@hover;}
+#role:checked,#toggle,notebook tab:checked:hover {background:@accent;}
+#role:checked label,#toggle label {color:@onAccent;font-weight:bold;}
+textview text,treeview,entry {background:@surface;color:@text;}
+treeview:selected,selection {background:@accent;color:@onAccent;}
+"""
+    for key,value in colors.items():style=style.replace("@"+key,value)
+    css.load_from_data(style.encode())
+apply_theme()
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,800)
 win=Gtk.Window(title="StackLink   /   "+socket.gethostname())
 icon_path=pathlib.Path(__file__).resolve().with_name("StackLink.png")
@@ -89,7 +98,14 @@ def line(text,name=""):
     w.set_name(name)
     box.add(w)
     return w
-line("StackLink","title")
+header=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+box.add(header)
+logo=Gtk.Label(label="StackLink",xalign=0)
+logo.set_name("title")
+header.pack_start(logo,True,True,0)
+theme_button=Gtk.Button(label="Themes")
+theme_button.connect("clicked",lambda _:setup(theme=True))
+header.pack_end(theme_button,False,False,0)
 status=line("Stopped","state")
 shell=box
 book=Gtk.Notebook()
@@ -420,16 +436,19 @@ refresh_layout()
 line("Arrange displays on the Host. Add PCs from Main.")
 line("After saving changes, select Re-sync on Main.")
 editor=None
-def setup(layout_only=False):
+def setup(layout_only=False,theme=False):
     global editor
     if editor is not None:return
-    editor=subprocess.Popen([sys.executable,str(app/"setup.py")]+(["--layout"] if layout_only else []))
+    editor=subprocess.Popen([sys.executable,str(app/"setup.py")]+(["--themes"] if theme else ["--layout"] if layout_only else []))
+    theme_button.set_sensitive(False)
     pair_button.set_sensitive(False)
     actions.set_sensitive(False)
     def wait_editor():
         global editor
         if editor.poll() is None:return True
         editor=None
+        theme_button.set_sensitive(True)
+        if theme:apply_theme()
         pair_button.set_sensitive(True)
         actions.set_sensitive(True)
         refresh_layout()
